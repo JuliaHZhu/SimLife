@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang='zh-CN'>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>人间仓库 · 事件与人生</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#151e22;color:#e6e3d8;font:15px/1.65 system-ui}header{padding:14px;background:#223237;position:sticky;top:0;z-index:2}main{display:grid;grid-template-columns:200px minmax(0,1fr) 260px;gap:12px;padding:12px;max-width:1550px;margin:auto}article,aside,nav,details,.tile{background:#213035;padding:12px;border-radius:8px;margin-bottom:8px}details,.tile{background:#18262b}summary,button{cursor:pointer}button{background:#33474d;color:inherit;border:1px solid #52686b;border-radius:5px;padding:7px;margin:2px}button:hover,.sel{background:#765f3a}nav button{width:100%;text-align:left}h2,h3,b,summary{color:#f0cd90;margin:8px 0}small{color:#aac0c3}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #405157;padding:5px;text-align:left}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:5px}.card{border-left:3px solid #83c5a7;padding:5px 9px;margin:6px 0;background:#26383d}.bad{border-color:#e48c78}.wrong{outline:1px dashed #dfb76e}.dim{color:#94a8ab}.scroll{overflow:auto}#status{color:#ffc893}@media(max-width:960px){main{grid-template-columns:1fr}nav{max-height:220px;overflow:auto}header{position:static}}
+</style>
+<header><b>人间仓库</b>　<span id='time'></span><br>
+<button onclick='step(1)'>过一月</button><button onclick='step(12)'>过一年</button><button onclick='step(120)'>过十年</button><button id='auto' onclick='play()'>自动生活</button><button onclick='save()'>存档</button><button onclick='load()'>读档</button><button onclick='reset()'>同种子重开</button> <span id='status'></span></header>
+<main><nav id='list'></nav><article id='person'></article><aside id='world'></aside></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), clamp=(x,a=0,b=100)=>Math.min(b,Math.max(a,x));
+const entries=Object.entries, vals=Object.values;
+const show=o=>entries(o).map(([k,v])=>k+(v>0?'+':'')+v).join(' · ');
+const stack={INFP:'Fi Ne Si Te Fe Ni Se Ti',ENFP:'Ne Fi Te Si Ni Fe Ti Se',INFJ:'Ni Fe Ti Se Ne Fi Te Si',ENFJ:'Fe Ni Se Ti Fi Ne Te Si',INTP:'Ti Ne Si Fe Te Ni Se Fi',ENTP:'Ne Ti Fe Si Ni Te Fi Se',INTJ:'Ni Te Fi Se Ne Ti Fe Si',ENTJ:'Te Ni Se Fi Ti Ne Si Fe',ISFP:'Fi Se Ni Te Fe Si Ne Ti',ESFP:'Se Fi Te Ni Si Fe Ti Ne',ISTP:'Ti Se Ni Fe Te Si Ne Fi',ESTP:'Se Ti Fe Ni Si Te Fi Ne',ISFJ:'Si Fe Ti Ne Se Fi Te Ni',ESFJ:'Fe Si Ne Ti Fi Se Ni Te',ISTJ:'Si Te Fi Ne Se Ti Fe Ni',ESTJ:'Te Si Ne Fi Ti Se Ni Fe'};
+stack.ENFJ='Fe Ni Se Ti Fi Ne Si Te';
+const capacity=[12,10,7,5,4,3,3,2];
+const towns=[['雾溪村',19,16,'放河灯','河水记得灯火'],['白石镇',40,32,'冬至共食','祖先守望家门'],['临海港',53,43,'出海赠绳','星辰指引归途'],['青桐城',70,64,'春日讲学','知识使人自由']];
+const eras=[[1900,'乡土','祖辈留下的规矩','安稳',0,0],[1920,'新学','学堂开始招新生','成就',12,5],[1940,'迁徙','远行的人寄来家书','探索',5,8],[1960,'建设','镇上招募建设者','成就',18,18],[1980,'开放','码头来了远方商人','探索',27,25],[2000,'网络','朋友在网上分享作品','创造',35,37],[2020,'个体','有人辞职去学画','自主',40,43]];
+// 姓名 年龄 类型 家庭 地点 好友 初始向往
+const presets=`林秋 14 INFP 0 0 4 创造
+林澄 39 ISTJ 0 0 6 安稳
+周芸 37 ISFJ 0 0 10 体验
+林守山 69 ISFJ 0 0 7 传承
+叶青 15 ENFP 1 0 0 探索
+叶舟 16 INTP 1 0 0 理解
+叶衡 42 ESTJ 1 0 1 成就
+叶芳 65 INFJ 1 0 3 感情
+沈河 9 ISFP 2 1 12 创造
+沈岳 35 ISTP 2 1 14 理解
+陈月 33 ENFJ 2 1 2 感情
+沈竹 2 ESFP 2 1 8 体验
+许星 10 ENTP 3 2 8 探索
+许南 18 ESTP 3 2 17 体验
+许远 45 ENTJ 3 2 9 成就
+夏岚 41 ESFJ 3 2 18 归属
+顾言 6 INTJ 4 3 12 理解
+顾微 19 INFP 4 3 13 自主
+方宁 44 ENFJ 4 3 15 传承
+顾明 48 INTP 4 3 6 理解`.split('\n');
+const stages=[[2,'我哭时有人来吗','有人接住我','我得自己熬过去','感情'],[4,'我能自己来吗','我可以尝试','我害怕做错','自主'],[7,'我能发起游戏吗','我的主意值得试','提要求会添麻烦','体验'],[13,'我能学会吗','练习有用','我怕跟不上','成就'],[20,'我想成为谁','我可以选择','我还在寻找','探索'],[40,'我能与谁分享生活','我愿意靠近','靠近让我担心','感情'],[65,'我能留下什么','经验可以交出去','日子在重复','传承'],[999,'这一生值得吗','我接纳这一生','我仍有遗憾','理解']];
+// 机会、行动、技能、难度、满足的追求、认知入口
+const recipes=[['庆典缺筹备人','安排庆典','组织',60,'成就','Te'],['画摊有空位','画一幅画','绘画',42,'体验','Fi'],['朋友寄来邀请','与朋友散步','交往',25,'感情','Fe'],['车站有新路线','去陌生地方','旅行',45,'探索','Ne'],['家里要结账','整理账本','财务',38,'安稳','Si'],['学堂开放','研究新问题','学习',38,'理解','Ti'],['邻居来借工具','教邻居做手工','手工',48,'传承','Se'],['广场点起灯','参加地方仪式','交往',18,'归属','Fe'],['阁楼空出来了','布置自己的房间','手工',33,'自主','Ni'],['桌上有空白纸','画一本故事书','绘画',55,'创造','Fi']];
+const goals=recipes.map(r=>r[4]);
+let W,selected=0,timer=null;
+function random(){W.seed=(Math.imul(W.seed,1664525)+1013904223)>>>0;return W.seed/4294967296}
+const pick=a=>a[Math.floor(random()*a.length)],year=()=>1900+Math.floor(W.m/12),date=()=>year()+'年'+(1+W.m%12)+'月',era=()=>eras.filter(e=>e[0]<=year()).at(-1);
+const age=p=>Math.floor((W.m-p.birth)/12),stage=p=>stages.findIndex(s=>age(p)<s[0]),name=id=>W.people[id]?.name||'自己';
+function place(i){let [n,e,m,custom,faith]=towns[i],t=era();return {n,edu:clamp(e+t[4]),med:clamp(m+t[5]),custom,faith}}
+function log(a,t){a.unshift(date()+' · '+t);if(a.length>45)a.pop()}
+const cards=p=>vals(p.box).flat(),cap=(p,f)=>capacity[p.order.indexOf(f)]+Math.min(3,Math.floor(p.learn[f]/8));
+function add(p,text,f,fx={},who=null,rel={},goal='',life=24,exact=false){
+ let slot=f,flip=false;
+ if(!exact&&random()<Math.max(0,.055*p.order.indexOf(f)-p.learn[f]*.005)){
+  slot=pick(p.order.slice(0,3).filter(x=>x!==f));flip=random()<.5;
+  if(!flip)life=Math.max(1,Math.floor(life/8));
+  if(++p.mis[f]%4===0)p.learn[f]++;
+ }
+ const map=o=>Object.fromEntries(entries(o).map(([k,v])=>[k,flip?-v:v]));
+ let c={id:++W.uid,text,f,slot,fx:map(fx),who,rel:map(rel),goal,flip,until:W.m+life,when:date()};
+ let b=p.box[slot];
+ if(b.length>=cap(p,slot)){
+  let victim=b.reduce((a,x)=>x.until<a.until?x:a);b.splice(b.indexOf(victim),1);p.lost++;
+ }
+ b.unshift(c);return c;
+}
+function sum(list,key){let out={};for(let c of list)for(let [k,v] of entries(c[key]))out[k]=(out[k]||0)+v;return out}
+const attrs=p=>sum(cards(p),'fx'),related=(p,id)=>cards(p).filter(c=>c.who===id),feeling=(p,id)=>sum(related(p,id),'rel');
+function review(p){
+ let score=Object.fromEntries(goals.map(g=>[g,0]));
+ for(let c of cards(p))if(c.goal)score[c.goal]+=c.flip?-1:1;
+ score[stages[stage(p)][4]]+=2;
+ if(p.want.length)score[p.want[0]]+=1;
+ p.want=goals.slice().sort((a,b)=>score[b]-score[a]).slice(0,2);
+ p.reasons=cards(p).filter(c=>p.want.includes(c.goal)&&!c.flip).slice(0,6).map(c=>c.text);
+ log(p.story,'接下来我想追求'+p.want.join('、')+'。');
+}
+function create(row,id){
+ let [n,a,type,f,l,b,g]=row.split(' '),order=stack[type].split(' '),dict=fn=>Object.fromEntries(order.map(k=>[k,fn()]));
+ let p={id,name:n,type,family:+f,place:+l,friend:+b,birth:-12*a,order,box:dict(()=>[]),learn:dict(()=>0),mis:dict(()=>0),lost:0,skills:{},want:[g],story:[],desk:[],miss:[],past:[],faith:{},alive:true,health:90,experience:0,mentor:false,habit:null,streak:0,last:null,focus:null,lessons:0};
+ for(let [, ,k] of recipes)if(!p.skills[k])p.skills[k]={real:Math.min(85,Math.floor(random()*Math.min(75,+a*3))+5),self:Math.floor(random()*60+10),value:Math.floor(random()*100),uses:0};
+ if(id===2)Object.assign(p.skills.组织,{real:95,self:75,value:5}),Object.assign(p.skills.绘画,{real:23,self:18,value:96});
+ if(id===12)Object.assign(p.skills.组织,{real:22,self:68,value:88});
+ p.bias=pick(['先做熟悉的事','我需要可退出的计划','有人陪我就敢试','让我自己安排']);
+ p.rules=[{text:'我先留意与'+recipes.find(r=>r[4]===g)[2]+'有关的机会',goal:g},{text:'我会认出熟悉的人寄来的信',goal:'感情'}];
+ return p;
+}
+function init(){
+ W={seed:29173,m:0,uid:0,people:[],news:[],ritual:[0,0,0,0]};W.people=presets.map(create);
+ for(let p of W.people){
+  let g=p.want[0];for(let t of ['我第一次尝到','有人教我认识','我想再体验'])add(p,t+g,p.order[0],{期待:1},null,{},g,48,true);
+  add(p,name(p.friend)+'在门口等我','Fe',{归属:2},p.friend,{亲近:2},'感情',36,true);
+  add(p,'家人带我去'+place(p.place).custom,'Si',{安心:1},null,{},'归属',72,true);
+ }
+ let a=W.people[0];a.box.Fi=[];
+ for(let [t,id,x,r,g] of [
+ ['叶青把最后一个桃子留给我',4,{被珍视:2},{亲近:2},'感情'],['叶青知道我为什么不回家',4,{被理解:4},{理解:4},'感情'],['叶青把秘密说了出去',4,{安全:-4},{受伤:4},'自主'],['我第一次画的是叶青',4,{创作欲:2},{依恋:1},'创造'],['叶青最近有了新朋友',4,{不安:3},{嫉妒:3},'感情'],['我在叶青面前小心翼翼',4,{自主感:-2},{顾虑:2},'自主'],['叶青说以后一起住',4,{期待:3},{未来:3},'感情'],['我想要自己的房间',2,{独立欲:2},{},'自主'],['父亲没问我想去哪里',1,{被理解:-2},{受伤:2},'探索'],['我喜欢冬天无人的街道',null,{平静:2},{},'体验'],['我答应爷爷去看海',3,{责任:2},{未来:2},'探索'],['母亲翻过我的日记',2,{不安:2},{顾虑:3},'自主']])add(a,t,'Fi',x,id,r,g,60,true);
+ for(let p of W.people){review(p);deal(p)}
+ let z=W.people[2];z.desk=[0,1,2].map(op);z.miss=[];z.focus=10;z.bias='有人陪我就敢试';
+ log(W.news,'四地的生活开始了。');
+}
+function op(i){return {text:recipes[i][0],i}}
+// 每月抽样一个决策时刻。身体、挂念、偏好和其余机会依次占格。
+function deal(p){
+ let live=W.people.filter(q=>q.alive&&q!==p),near=live.filter(q=>q.place===p.place),friend=W.people[p.friend];
+ let q=friend?.alive&&random()<.55?friend:pick(near.length?near:live);
+ p.focus=q?.id??null;p.mentor=false;let d=[];
+ if(p.health<60)d.push({text:'身体不舒服，想躺一会儿'});
+ let worry=cards(p).find(c=>c.fx.不安>0);if(worry&&random()<.55)d.push({text:worry.text});
+ if(q&&p.type.endsWith('FP')){let m=related(p,q.id);if(m.length)d.push({text:'想起：'+pick(m).text})}
+ let pool=recipes.map((_,i)=>i).filter(i=>(i!==2||q)&&(i!==5||random()*100<place(p.place).edu)&& (age(p)>=6||[1,2,7].includes(i)));
+ for(let i=pool.length-1;i>0;i--){let j=Math.floor(random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
+ pool=pool.slice(0,7);
+ for(let r of p.rules){let j=pool.findIndex(i=>recipes[i][4]===r.goal);if(j>=0)d.push(op(pool.splice(j,1)[0]))}
+ if(p.habit!==null&&pool.includes(p.habit))d.push(op(pool.splice(pool.indexOf(p.habit),1)[0]));
+ d.push(...pool.map(op));p.desk=d.slice(0,5);p.miss=d.slice(5).map(c=>c.text);
+}
+function choices(p){
+ let x=attrs(p),out=[];
+ for(let c of p.desk){if(c.i===undefined)continue;
+  let i=c.i,[,title,k,diff,g]=recipes[i],s=p.skills[k],rel=i===2?feeling(p,p.focus):{};
+  let control=s.self+clamp(x[k+'信心']||0,-20,20);
+  if(p.bias==='先做熟悉的事')control+=Math.min(15,s.uses);
+  if(p.bias==='我需要可退出的计划'&&diff<=35)control+=12;
+  if(p.bias==='让我自己安排'&&['自主','创造'].includes(g))control+=15;
+  if(p.mentor&&k==='绘画')control+=p.bias==='有人陪我就敢试'?45:25;
+  control=clamp(control);
+  let desire=p.want[0]===g?14:p.want[1]===g?8:0;
+  let social=clamp((rel.亲近||0)+(rel.理解||0)-(rel.顾虑||0)-(rel.受伤||0),-8,8);
+  let extra=(p.habit===i?3:0)+(k==='绘画'?clamp(x.创作欲||0,-4,4):0);
+  let score=desire+social+extra+s.value/10+control/15-Math.max(0,diff-control)*.45;
+  out.push({i,title,control,desire,social,extra,score});
+ }
+ out.push({i:-1,title:'休息',control:100,desire:0,social:0,extra:0,score:p.health<55?28:2});
+ return out.sort((a,b)=>b.score-a.score);
+}
+function act(p,a){
+ if(a.i<0){p.health=clamp(p.health+12);log(p.story,'留在家里休息。');return}
+ let i=a.i,[,title,k,diff,g,f]=recipes[i],s=p.skills[k],q=W.people[p.focus],l=place(p.place);
+ let ok=s.real+random()*24-12>=diff,practice=(1-s.real/100)*(1.2+l.edu/100+(p.mentor&&k==='绘画'?1:0));
+ s.real=clamp(s.real+practice);s.uses++;s.self=clamp(s.self+(ok?2:-1));
+ p.streak=p.last===i?p.streak+1:1;p.last=i;if(p.streak>=3)p.habit=i;
+ p.experience+=ok?1:-1;
+ let text=title+(ok?'，顺利完成':'，没达到预期');
+ add(p,text,f,{[k+'信心']:ok?2:-1},null,{},ok?g:'理解',12);
+ if(i===2&&q?.alive){
+  add(p,q.name+(ok?'听我讲完了心里话':'中途走开了'),'Fi',ok?{安心:2}:{不安:2},q.id,ok?{理解:2,亲近:1}:{受伤:2},'感情',30);
+  add(q,p.name+'约我散步','Fe',{归属:1},p.id,{亲近:1},'感情',18);
+  if(ok&&p.friend!==q.id&&random()<.25){p.friend=q.id;log(W.news,p.name+'与'+q.name+'成了好友。')}
+ }
+ if(i===7){W.ritual[p.place]++;p.faith[l.faith]=(p.faith[l.faith]||0)+1;add(p,'大家一起'+l.custom,'Si',{归属:2},null,{},'归属',36)}
+ if(i===5)p.lessons++;
+ if(i===4||i===0){let kin=W.people.filter(v=>v.alive&&v.family===p.family&&v!==p);if(kin.length)add(pick(kin),p.name+'替全家办好了事情','Fe',{安心:1},p.id,{依赖:1},'安稳',12)}
+ if(ok)p.learn[f]++;
+ log(p.story,text+' · '+k+'练习 +'+practice.toFixed(1));
+}
+function month(){
+ let live=W.people.filter(p=>p.alive),plans=live.map(p=>[p,choices(p)[0]]);
+ for(let [p,a] of plans)act(p,a);
+ let old=live.map(stage),before=era();W.m++;
+ if(before!==era())log(W.news,'进入'+era()[1]+'时代。');
+ for(let [j,p] of live.entries()){
+  for(let f of p.order){let b=p.box[f];p.box[f]=b.filter(c=>c.until>W.m);p.lost+=b.length-p.box[f].length}
+  let l=place(p.place),e=era();
+  if(random()<.1){let treated=random()*100<l.med;p.health=clamp(p.health-(treated?2:14));add(p,treated?'诊所及时开门':'没能及时看诊','Se',treated?{安心:1}:{不安:3},null,{},'安稳',4)}
+  p.health=clamp(p.health+.7);
+  if(age(p)>=6&&age(p)<20&&random()*100<l.edu){p.skills.学习.real=clamp(p.skills.学习.real+.4);p.lessons++;add(p,'听懂了老师举的例子','Ti',{学习信心:1},null,{},'理解',6)}
+  if(random()<.22)add(p,e[2],'Ne',{期待:1},null,{},e[3],16);
+  let circle=live.filter(q=>q!==p&&q.alive&&(q.family===p.family||q.id===p.friend));
+  if(circle.length&&random()<.38){let q=pick(circle),m=pick(cards(q).filter(c=>c.goal));
+   if(m)add(p,q.name+'谈起'+m.goal+'对自己的意义','Fe',{归属:1},q.id,{熟悉:1},m.goal,18);
+   let belief=entries(q.faith).find(([k,v])=>v>=3);if(belief&&random()<.35){let k=belief[0];p.faith[k]=(p.faith[k]||0)+1}
+  }
+  let change=old[j]!==stage(p);
+  if(change){let s=stages[old[j]],answer=s[p.experience>=0?2:3];p.past.push(s[1]+' · '+answer);add(p,answer,'Ni',{期待:p.experience>=0?2:-1},null,{},s[4],120,true);p.experience=0}
+  if(change||W.m%36===0)review(p);
+  if(W.m%12===0&&age(p)>68&&random()<(age(p)-68)**2/9000+(100-p.health)/1500){p.alive=false;log(W.news,p.name+'去世，享年'+age(p)+'岁。');p.end=age(p)}
+ }
+ for(let p of live)if(p.alive)deal(p);
+}
+function step(n){for(let i=0;i<n;i++)month();render()}
+function stop(){clearInterval(timer);timer=null;$('auto').textContent='自动生活'}
+function play(){if(timer)return stop();timer=setInterval(()=>step(1),650);$('auto').textContent='暂停'}
+function reset(){stop();selected=0;init();render()}
+function select(id){selected=id;render()}
+function mentor(){let p=W.people[selected];p.mentor=!p.mentor;render()}
+function eventCard(){let p=W.people[selected],q=W.people[p.friend];add(p,q.name+'曾答应替我保守秘密','Fi',{安心:2},q.id,{信任:3},'感情',36);render()}
+function save(){try{localStorage.setItem('wh-life-3',JSON.stringify({W,selected}));$('status').textContent='已保存 '+date()}catch{$('status').textContent='存档失败，请检查本地存储权限'}}
+function load(){try{let raw=localStorage.getItem('wh-life-3');if(!raw)throw Error();let x=JSON.parse(raw);if(!x.W?.people?.[x.selected])throw Error();stop();W=x.W;selected=x.selected;render();$('status').textContent='已读档'}catch{$('status').textContent='找不到有效存档'}}
+function table(head,rows){return `<div class='scroll'><table><tr>${head.split(' ').map(h=>`<th>${h}</th>`).join('')}</tr>${rows.map(row=>'<tr>'+row.map(x=>`<td>${x}</td>`).join('')+'</tr>').join('')}</table></div>`}
+const fold=(title,html,open=false)=>`<details ${open?'open':''}><summary>${title}</summary>${html}</details>`;
+function tile(c){return `<div class='card ${vals(c.fx).some(x=>x<0)?'bad':''} ${c.f!==c.slot?'wrong':''}'>${c.text}<br><small>${c.when} · ${c.f}→${c.slot} ${c.flip?'情感反转':''} · 余${c.until-W.m}月<br>${show(c.fx)} ${c.goal} ${show(c.rel)}</small></div>`}
+function render(){
+ let p=W.people[selected],l=place(p.place),live=W.people.filter(q=>q.alive),cs=cards(p),x=attrs(p);
+ $('time').textContent=date()+' · '+era()[1]+'时代 · '+live.length+'人生活中';
+ $('list').innerHTML=W.people.map(q=>`<button class='${q===p?'sel':''}' onclick='select(${q.id})'>${q.name} ${q.type} · ${q.end??age(q)}岁<br><small>${q.alive?q.want.join(' / '):'已故'}</small></button>`).join('');
+ let rel=[...new Set(cs.map(c=>c.who).filter(id=>id!==null))].sort((a,b)=>related(p,b).length-related(p,a).length);
+ let opts=p.alive?choices(p):[];
+ $('person').innerHTML=`<h2>${p.name} · ${p.type} · ${p.end??age(p)}岁</h2>${l.n} · ${1900+p.birth/12}年生 · 好友 ${name(p.friend)} · 健康 ${Math.round(p.health)}<br>家人：${W.people.filter(q=>q!==p&&q.family===p.family).map(q=>q.name).join('、')}<br>信仰接触：${show(p.faith)||'暂无'}
+ <h3>这段人生：${p.want.join(' / ')}</h3>${p.alive?stages[stage(p)][1]:'人生已结束'}
+ ${fold('形成期望时想起的事情',p.reasons.join('<br>')||'来自阶段问题')}
+ ${p.alive?`<h3>意识桌面 · ${p.desk.length}/5</h3><div class='grid'>${p.desk.map(c=>`<div class='tile'>${c.text}${c.i===2?' · '+name(p.focus):''}</div>`).join('')}</div>没注意到：${p.miss.join('、')||'无'}<p>${p.rules.map(r=>r.text).join('。')}。${p.bias}。${p.habit===null?'':'习惯：'+recipes[p.habit][1]}</p>
+ <button onclick='mentor()'>${p.mentor?'撤去陪练':'有人愿意陪练'}</button><button onclick='eventCard()'>想起好友的保密承诺</button>
+ <h3>本月打算：${opts[0].title}</h3>${table('行动 掌控 期望 人际 习惯等 综合',opts.map(a=>[a.title,a.control,a.desire,a.social,a.extra,a.score.toFixed(1)]))}<small>综合还包含技能珍视度、掌控收益及难度超出自认能力的代价。推进一月执行首选。</small>`:''}
+ <h3>我能做什么</h3>${table('技能 实际 自认 稀罕 使用次数',entries(p.skills).map(([k,s])=>[k,s.real.toFixed(1),s.self,s.value,s.uses]))}
+ <h3>我心里的人</h3>${rel.map(id=>fold(name(id)+' · '+related(p,id).length+'件 · '+show(feeling(p,id)),related(p,id).map(tile).join(''))).join('')}
+ <h3>卡牌提供的属性</h3>${entries(x).map(([k,v])=>fold(k+' '+v,cs.filter(c=>k in c.fx).map(tile).join(''))).join('')}
+ <h3>八维仓库 · 累计遗忘或挤出 ${p.lost}</h3><small>虚线表示错位。到期整张移除，属性随牌消失。</small>${p.order.map(f=>fold(f+' · '+p.box[f].length+'/'+cap(p,f),p.box[f].map(tile).join('')||'空',f===p.order[0])).join('')}
+ <h3>人生章节</h3>${p.past.join('<br>')||'尚未跨越阶段'}<h3>近况</h3>${p.story.join('<br>')}`;
+ let cohorts={};for(let q of live)(cohorts[Math.floor((1900+q.birth/12)/10)*10]??=[]).push(q);
+ $('world').innerHTML=`<h3>时代风潮</h3>${era()[2]}<h3>地方</h3>`+towns.map((_,i)=>{let z=place(i);return `<div class='tile'><b>${z.n}</b><br>教育 ${z.edu} · 医疗 ${z.med}<br>${z.custom} ${W.ritual[i]}次<br>${z.faith} · ${live.filter(q=>q.faith[z.faith]>=3).length}人认同</div>`}).join('')+'<h3>代际 · 平均学习能力</h3>'+entries(cohorts).map(([k,g])=>`${k}年代 · ${g.length}人 · ${(g.reduce((n,q)=>n+q.skills.学习.real,0)/g.length).toFixed(1)}`).join('<br>')+'<h3>共同记事</h3>'+W.news.join('<br>');
+}
+reset();
+</script>
+</html>
